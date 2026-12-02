@@ -1,6 +1,6 @@
 # OpenSSL 3.1.2 supplies the FIPS provider source. The module that loads it is a
 # separate, current OpenSSL release, as README-FIPS.md prescribes.
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:7974283557d272e72834dfae1a9a5b98b6bdfc90ecf88b352cf2778f15c5481d AS openssl-build
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:f451ed0bb366a673c00f8c785c525714aee443096c7e2376b7b98aa0b74c88d7 AS openssl-build
 
 ARG OPENSSL_FIPS_VERSION=3.1.2
 ARG OPENSSL_FIPS_SHA256=a0ce69b8b97ea6a35b96875235aa453b966ba3cba8af2de23657d8b6767d6539
@@ -53,7 +53,7 @@ RUN make -C /usr/src/fips SSL_PREFIX="${SSL_PREFIX}" install
 # The image is built against the module it ships, so the check runs here too.
 RUN openssl version -a && openssl-fips-test
 
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:7974283557d272e72834dfae1a9a5b98b6bdfc90ecf88b352cf2778f15c5481d AS base
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:f451ed0bb366a673c00f8c785c525714aee443096c7e2376b7b98aa0b74c88d7 AS base
 
 ARG SSL_PREFIX=/usr/local/ssl
 
