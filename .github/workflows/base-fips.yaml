@@ -13,6 +13,9 @@ name: build-base-fips
 # OpenSSL twice, which is why this does not go through QEMU like base.yaml.
 on:
   workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
 env:
   IMAGE: ghcr.io/terrateamio/action-base-fips
 jobs:

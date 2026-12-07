@@ -16,6 +16,9 @@ name: build-base
 # re-pushed. The last step of this workflow prints the line to paste.
 on:
   workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
 jobs:
   docker:
     runs-on: ubuntu-latest
