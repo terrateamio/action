@@ -7,6 +7,9 @@ on:
   push:
     branches:
       - 'customer-b1720-trixie'
+permissions:
+  contents: read
+  packages: write
 jobs:
   docker:
     runs-on: ubuntu-latest
