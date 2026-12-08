@@ -215,6 +215,48 @@ def transform_tf_vars(env):
     env.update(new_keys)
 
 
+def tenv_env(capabilities, remote):
+    """The tenv variables for a server that answers tenv requests at remote.
+
+    With 'tenv-mirror' the server redirects every path to an artifact mirror
+    that serves the release layout of Terraform, OpenTofu and Terragrunt under
+    one root, with an HTML version listing at each tool's prefix, so all three
+    tools install and list versions through it.
+
+    With 'tenv' alone the server proxies github.com, which covers downloading
+    a release asset but not listing releases, which only exists on
+    api.github.com.  Listing is required whenever tenv has to resolve a
+    version that is not exact, for example a version constraint in a
+    terragrunt.hcl.  To avoid that, when an engine version is explicitly
+    configured we pin it with the tenv <TOOL>_VERSION variables (see
+    [set_engine_env]), which take precedence over any version files in the
+    repository, so tenv only ever installs exact versions.
+    TERRATEAM_TENV_SERVER_SUPPORT communicates to the rest of the run that we
+    are in this mode.  List mode is 'api' because it fails loudly if a list is
+    still performed (the proxy serves HTML where tenv expects JSON), where
+    'html' mode scrapes a github.com 404 page and resolves a garbage version.
+    """
+    if 'tenv-mirror' in capabilities:
+        env = {'TERRATEAM_TENV_SERVER_SUPPORT': 'true'}
+        for prefix in ('TFENV', 'TOFUENV', 'TG'):
+            env[prefix + '_REMOTE'] = remote
+            env[prefix + '_LIST_URL'] = remote
+            env[prefix + '_LIST_MODE'] = 'html'
+            env[prefix + '_INSTALL_MODE'] = 'direct'
+        return env
+    if 'tenv' in capabilities:
+        return {
+            'TERRATEAM_TENV_SERVER_SUPPORT': 'true',
+            'TOFUENV_LIST_MODE': 'api',
+            'TG_LIST_MODE': 'api',
+            'TOFUENV_LIST_URL': remote + '/opentofu/opentofu/releases',
+            'TG_LIST_URL': remote + '/gruntwork-io/terragrunt/releases',
+            'TOFUENV_REMOTE': remote,
+            'TG_REMOTE': remote,
+        }
+    return {}
+
+
 def run(args, env):
     logging.debug('LOADING : WORK_MANIFEST')
 
@@ -309,33 +351,11 @@ def run(args, env):
     # commands (for example terragrunt getting tofu version)
     env['TENV_LOG'] = 'error'
 
-    if 'tenv' in wm.get('capabilities', []):
-        # If the server supports tenv, then we can use it for various list and
-        # remote operations.  This gets around the limitation in http request
-        # rate limiting.
+    tenv = tenv_env(wm.get('capabilities', []),
+                    state.api_base_url + '/tenv/' + state.work_token)
+    if tenv:
         logging.info('CONFIGURING FOR TENV SERVER SUPPORT')
-        # The server proxies github.com, which covers downloading a release
-        # asset but not listing releases, which only exists on api.github.com.
-        # That means version listing does not work through the server, and
-        # listing is required whenever tenv has to resolve a version that is
-        # not exact, for example a version constraint in a terragrunt.hcl.  To
-        # avoid that, when an engine version is explicitly configured we pin it
-        # with the tenv <TOOL>_VERSION variables (see [set_engine_env]), which
-        # take precedence over any version files in the repository, so tenv
-        # only ever installs exact versions.  TERRATEAM_TENV_SERVER_SUPPORT
-        # communicates to the rest of the run that we are in this mode.
-        #
-        # List mode is set to 'api' because it is the least bad option if a
-        # list is still performed: it fails loudly (the proxy serves HTML where
-        # tenv expects JSON).  'html' mode is worse: tenv scrapes a github.com
-        # 404 page and silently resolves a garbage version.
-        env['TERRATEAM_TENV_SERVER_SUPPORT'] = 'true'
-        env['TOFUENV_LIST_MODE'] = 'api'
-        env['TG_LIST_MODE'] = 'api'
-        env['TOFUENV_LIST_URL'] = state.api_base_url + '/tenv/' + state.work_token + '/opentofu/opentofu/releases'
-        env['TG_LIST_URL'] = state.api_base_url + '/tenv/' + state.work_token + '/gruntwork-io/terragrunt/releases'
-        env['TOFUENV_REMOTE'] = state.api_base_url + '/tenv/' + state.work_token
-        env['TG_REMOTE'] = state.api_base_url + '/tenv/' + state.work_token
+        env.update(tenv)
 
     secret_env = {}
     set_env_context(secret_env, env.get('SECRETS_CONTEXT', '{}'))
