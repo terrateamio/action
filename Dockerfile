@@ -1,4 +1,4 @@
-ARG BASE_IMAGE=ghcr.io/terrateamio/action-base:1796655047@sha256:f1b0330ba762d94178f81cd1ca61b64058a1c918227c7fd5e5a5cc6e56e756e1
+ARG BASE_IMAGE=ghcr.io/terrateamio/action-base:1797247668@sha256:678c7b9f41612b62caf15655ff0a5bf36e7a082727459bc51cc4b6a1eb306a75
 FROM ${BASE_IMAGE}
 
 COPY entrypoint.sh /entrypoint.sh
