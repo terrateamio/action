@@ -12,7 +12,7 @@ def run(state):
     (proc, stdout, stderr) = cmd.run_with_output(
         state,
         {
-            'cmd': ['stategraph', 'osc', 'indexer'] + state.work_manifest['dirs']
+            'cmd': ['stategraph', 'orc', 'indexer'] + state.work_manifest['dirs']
         })
 
     if proc.returncode == 0:
