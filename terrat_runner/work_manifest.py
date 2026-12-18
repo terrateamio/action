@@ -1,6 +1,7 @@
 import logging
 
 import requests_retry
+import server_auth
 
 
 class NoWorkManifestError(Exception):
@@ -22,7 +23,9 @@ def _legacy_url(api_base_url, work_token):
 
 def get(api_base_url, work_token, run_id, sha):
     body = {'run_id': run_id, 'sha': sha}
-    r = requests_retry.post(url=_url(api_base_url, work_token), json=body)
+    r = requests_retry.post(url=_url(api_base_url, work_token),
+                            headers=server_auth.headers(),
+                            json=body)
 
     if r.status_code == 404:
         # The compute node endpoint and an unknown work token both give 404, so
@@ -30,7 +33,9 @@ def get(api_base_url, work_token, run_id, sha):
         # node endpoint answers it, thus this second call happens one time only,
         # against a server that predates the endpoint.
         logging.info('COMPUTE_NODE_INITIATE_NOT_FOUND : trying the work manifest URL')
-        r = requests_retry.post(url=_legacy_url(api_base_url, work_token), json=body)
+        r = requests_retry.post(url=_legacy_url(api_base_url, work_token),
+                                headers=server_auth.headers(),
+                                json=body)
 
     if r.status_code == 404:
         logging.error('%s', r.text)
