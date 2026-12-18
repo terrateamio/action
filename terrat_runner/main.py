@@ -7,6 +7,7 @@ import subprocess
 
 import repo_config
 import run_state
+import server_auth
 
 import work_apply
 import work_build_config
@@ -35,11 +36,18 @@ def set_env_context(env, context):
         logging.exception(exn)
 
 
-def install_ca_bundles():
+# The process environment merged with the secrets, variables and environment
+# contexts, for settings that must be read before the work manifest is loaded.
+def startup_env():
     env = os.environ.copy()
     set_env_context(env, env.get('SECRETS_CONTEXT', '{}'))
     set_env_context(env, env.get('VARIABLES_CONTEXT', '{}'))
     set_env_context(env, env.get('ENVIRONMENT_CONTEXT', '{}'))
+    return env
+
+
+def install_ca_bundles():
+    env = startup_env()
 
     bundles = []
     for k, v in env.items():
@@ -309,7 +317,9 @@ def run(args, env):
     # commands (for example terragrunt getting tofu version)
     env['TENV_LOG'] = 'error'
 
-    if 'tenv' in wm.get('capabilities', []):
+    # tenv calls the server without the Cloud Run ID token, so a server behind
+    # Cloud Run IAM rejects it.  tenv then downloads from GitHub directly.
+    if 'tenv' in wm.get('capabilities', []) and not server_auth.enabled():
         # If the server supports tenv, then we can use it for various list and
         # remote operations.  This gets around the limitation in http request
         # rate limiting.
@@ -388,6 +398,8 @@ def main():
     if args.api_base_url[-1] == '/':
         # Remove trailing '/'
         args.api_base_url = args.api_base_url[:-1]
+
+    server_auth.configure(startup_env(), args.api_base_url)
 
     # We only support a merge-based evaluation.  We must perform the merge first
     # because we load the repo config next and we want it to be the merged

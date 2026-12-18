@@ -1,4 +1,5 @@
 import requests_retry
+import server_auth
 
 
 def _url(state, path=None):
@@ -10,7 +11,7 @@ def _url(state, path=None):
 
 
 def _headers(state):
-    return {'authorization': 'bearer ' + state.api_token}
+    return {'authorization': 'bearer ' + state.api_token, **server_auth.headers()}
 
 
 def work_manifest_get(state, path=None, params=None):
