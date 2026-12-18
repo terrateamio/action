@@ -8,6 +8,7 @@ import time
 
 import requests
 
+import google_sts
 import requests_retry
 import retry
 import run_state
@@ -262,28 +263,6 @@ def google_oauth_token(assertion):
         raise Auth_error(ret.content.decode('utf-8'))
 
 
-def get_auth_token(provider_id, web_identity_token):
-    url = 'https://sts.googleapis.com/v1/token'
-    data = {
-        'audience': '//iam.googleapis.com/' + provider_id,
-        'grantType': 'urn:ietf:params:oauth:grant-type:token-exchange',
-        'requestedTokenType': 'urn:ietf:params:oauth:token-type:access_token',
-        'scope': 'https://www.googleapis.com/auth/cloud-platform',
-        'subjectTokenType': 'urn:ietf:params:oauth:token-type:jwt',
-        'subjectToken': web_identity_token,
-    }
-    headers = {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-    }
-
-    ret = requests_retry.post(url, headers=headers, json=data)
-    if ret.status_code == 200:
-        return ret.json()['access_token']
-    else:
-        raise Auth_error(ret.content.decode('utf-8'))
-
-
 def google_access_token(token, service_account, lifetime, access_token_scopes):
     url = ('https://iamcredentials.googleapis.com/v1/projects/'
            '-/serviceAccounts/{service_account}:generateAccessToken').format(
@@ -327,7 +306,7 @@ def create_token(web_identity_token,
                               unsigned_jwt=unsigned_jwt)
         oauth_token_data = google_oauth_token(signed_jwt)
     else:
-        auth_token = get_auth_token(provider_id, web_identity_token)
+        auth_token = google_sts.get_auth_token(provider_id, web_identity_token)
         oauth_token_data = google_access_token(auth_token,
                                                service_account,
                                                lifetime,
@@ -394,7 +373,7 @@ def run_gcp(state, config):
                                  state=state,
                                  step='auth/oidc',
                                  success=True)
-        except Auth_error as exn:
+        except (Auth_error, google_sts.Error) as exn:
             return workflow.make(
                 payload={
                     'text': exn.args[0],

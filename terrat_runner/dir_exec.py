@@ -1,5 +1,9 @@
 import multiprocessing
 
+# The workers read module state that the parent process sets at startup, such as
+# the configuration of [server_auth], and only a forked worker inherits it.
+_MP = multiprocessing.get_context('fork')
+
 
 # Need to order dirs by rank, but also, want to run one workspace at a time for
 # a dir.  So we fake it by increasing the rank on dirs that have multiple
@@ -51,7 +55,7 @@ def run(parallel, dirs, f, args):
     dirs = _order_dirs_by_rank(dirs)
     res = []
     for ds in dirs:
-        with multiprocessing.Pool(parallel) as p:
+        with _MP.Pool(parallel) as p:
             res.extend(p.map(_run, [(f,) + args + (d,) for d in ds]))
 
     return res
