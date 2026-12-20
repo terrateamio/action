@@ -8,6 +8,7 @@ import time
 
 import api
 import cmd
+import engine
 import repo_config as rc
 
 import workflow
@@ -167,6 +168,7 @@ def run(state, config):
             payload={
                 'text': '\n'.join([stderr, stdout]),
                 'visible_on': visible_on,
+                **engine.failure_payload(state),
             },
             state=state,
             step=state.engine.name + '/plan',
