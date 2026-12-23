@@ -316,7 +316,7 @@ class CustomEngineResourceSummaryTest(unittest.TestCase):
 
 class StategraphEnginePlanTest(unittest.TestCase):
     def _plan_cmd(self, config):
-        state = SimpleNamespace(path='foo', workspace='default')
+        state = SimpleNamespace(path='foo', workspace='default', env={})
         with mock.patch('engine_stategraph.cmd.run_with_output') as run:
             run.return_value = (SimpleNamespace(returncode=2), 'out', 'err')
             engine_stategraph.plan(state, config)
