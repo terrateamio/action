@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 
+import registry_token
 import repo_config
 import run_state
 import server_auth
@@ -346,6 +347,8 @@ def run(args, env):
         env['TG_LIST_URL'] = state.api_base_url + '/tenv/' + state.work_token + '/gruntwork-io/terragrunt/releases'
         env['TOFUENV_REMOTE'] = state.api_base_url + '/tenv/' + state.work_token
         env['TG_REMOTE'] = state.api_base_url + '/tenv/' + state.work_token
+
+    state = run_state.set_secret(state, registry_token.set_env(env, wm))
 
     secret_env = {}
     set_env_context(secret_env, env.get('SECRETS_CONTEXT', '{}'))
