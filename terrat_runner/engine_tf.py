@@ -172,6 +172,19 @@ class Engine:
     def workspace_cmd(self, state, *args):
         return [self.tf_cmd, 'workspace'] + list(args)
 
+    def prepare(self, state):
+        # The first terraform/tofu command in a dirspace can trigger tenv's
+        # install of the pinned binary.  Run a quick `--version` under the same
+        # lock that `init` uses so parallel dirspaces never execute the binary
+        # while another one is still writing it (ETXTBSY).
+        (proc, stdout, stderr) = cmd.run_with_output(
+            state,
+            {
+                'cmd': ['flock', '/tmp/tf-init.lock', self.tf_cmd, '--version'],
+                'log_output': False
+            })
+        return (proc.returncode == 0, stdout, stderr)
+
     def init(self, state, config, create_and_select_workspace=None):
         # If there is already a .terraform dir, delete it
         terraform_path = os.path.join(state.working_dir, '.terraform')
