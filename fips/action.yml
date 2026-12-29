@@ -10,7 +10,8 @@ inputs:
     default: 'https://app.terrateam.io'
 runs:
   using: 'docker'
-  image: 'docker://ghcr.io/terrateamio/action-fips:v1'
+  # The build context is the directory of the Dockerfile, the repository root.
+  image: '../Dockerfile.fips'
   args:
     - '${{ inputs.work-token }}'
     - '${{ inputs.api-base-url }}'

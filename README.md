@@ -71,36 +71,20 @@ action runs:
 A release writes nothing into the tree, so a tag names an ordinary `main`
 commit and the two are interchangeable.
 
-**The FIPS action is the exception.** `fips/action.yml` runs a prebuilt image:
-
-```yaml
-  image: 'docker://ghcr.io/terrateamio/action-fips:v1'
-```
-
-That tag moves with every release, so `terrateamio/action/fips@<any ref>` runs
-the newest release regardless of what you pinned. To freeze it, pin the image
-digest on your side. Every release publishes the digest, and you can read it
-back at any time:
-
-```console
-$ docker buildx imagetools inspect --format '{{.Manifest.Digest}}' \
-    ghcr.io/terrateamio/action-fips:v1.1.0
-```
-
-The FIPS **base** image is a different matter and is pinned here, by digest, in
-`Dockerfile.fips`. A CI check called `fips-pin` enforces that, refuses a line
-whose tag and digest disagree, and comments on a pull request when a newer base
-build exists. The comment does not fail the check.
+A CI check called `fips-pin` enforces the digest of the FIPS base image, refuses
+a line whose tag and digest disagree, and comments on a pull request when a
+newer base build exists. The comment does not fail the check.
 
 ### Prebuilt images
 
-The action builds its image from `Dockerfile` on every run. The same image is
-also published prebuilt, which is faster to pull than to build. The FIPS action
-runs the prebuilt image directly.
+The action builds its image from `Dockerfile` on every run, and the FIPS action
+from `Dockerfile.fips`. The same images are also published prebuilt, which is
+faster to pull than to build.
 
 ```text
 ghcr.io/terrateamio/action:v1.4.0    # one release
 ghcr.io/terrateamio/action:v1        # newest release of the v1 line
+ghcr.io/terrateamio/action-fips:v1   # the same for the FIPS action
 ```
 
 These track releases, so `:v1` changes when a release is cut rather than on
