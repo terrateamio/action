@@ -90,18 +90,46 @@ ghcr.io/terrateamio/action-fips:v1   # the same for the FIPS action
 These track releases, so `:v1` changes when a release is cut rather than on
 every merge. A prerelease publishes `:v1.5.0-rc.1` only, and never moves `:v1`.
 
+### Verifying an image
+
+Release images have a [Sigstore](https://www.sigstore.dev/) keyless signature
+and a SLSA build provenance attestation. The image of each platform also has an
+SPDX SBOM attestation. Check the signature with
+[cosign](https://docs.sigstore.dev/cosign/installation/):
+
+```bash
+cosign verify \
+  --certificate-identity https://github.com/terrateamio/action/.github/workflows/release.yaml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/terrateamio/action:<version>
+```
+
+Read the provenance with the same identity:
+
+```bash
+cosign verify-attestation --type slsaprovenance1 \
+  --certificate-identity https://github.com/terrateamio/action/.github/workflows/release.yaml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/terrateamio/action:<version> \
+  | jq -r .payload | base64 -d | jq .predicate
+```
+
+Both commands also accept `ghcr.io/terrateamio/action-fips`. Images published
+before signing started have no signature, and `cosign verify` fails for them.
+
 ### Cutting a release
 
 Run the `release` workflow from the Actions tab, on the branch `main`. The run
 waits until another member of the team `core` approves it, a dry run included.
-It always operates on the head of `main`. It does five things:
+It always operates on the head of `main`. It does six things:
 
 1. computes the version from the git tags and refuses to reuse one;
 2. builds and pushes both images, tagged `vX.Y.Z` and `vX`;
-3. tags the `main` commit it built. The tree is untouched, so the tag is that
+3. signs both images and attaches their attestations;
+4. tags the `main` commit it built. The tree is untouched, so the tag is that
    commit and nothing else;
-4. moves the `vX` tag to that commit. A prerelease leaves it where it is;
-5. creates the GitHub Release.
+5. moves the `vX` tag to that commit. A prerelease leaves it where it is;
+6. creates the GitHub Release.
 
 The GitHub App `terrateamio-action-release` pushes the tags and creates the
 release. Its id is the variable `RELEASE_APP_ID` of the environment `release`,
