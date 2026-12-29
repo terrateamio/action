@@ -9,6 +9,12 @@ updates:
     directory: "/" # Location of workflow files
     schedule:
       interval: "weekly" # How often to check for updates
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - "*"
 
   # Keep the Dockerfile base images current. This must live here, not in
   # stategraph/mono: mono scans the published action image, but the Dockerfiles it
