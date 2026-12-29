@@ -108,16 +108,20 @@ every merge. A prerelease publishes `:v1.5.0-rc.1` only, and never moves `:v1`.
 
 ### Cutting a release
 
-Run the `release` workflow from the Actions tab. It always operates on the head
-of `main`, whatever ref you dispatch it from. It does five things:
+Run the `release` workflow from the Actions tab, on the branch `main`. The run
+waits until another member of the team `core` approves it, a dry run included.
+It always operates on the head of `main`. It does five things:
 
 1. computes the version from the git tags and refuses to reuse one;
 2. builds and pushes both images, tagged `vX.Y.Z` and `vX`;
 3. tags the `main` commit it built. The tree is untouched, so the tag is that
-   commit and nothing else. Only the tag is pushed, so the workflow needs no
-   write access to `main`;
+   commit and nothing else;
 4. moves the `vX` tag to that commit. A prerelease leaves it where it is;
 5. creates the GitHub Release.
+
+The GitHub App `terrateamio-action-release` pushes the tags and creates the
+release. Its id is the variable `RELEASE_APP_ID` of the environment `release`,
+and its private key is the secret `RELEASE_APP_PRIVATE_KEY`.
 
 The FIPS base image is updated separately, by the `base-fips` workflow. Run it
 when the base has to change, paste the line it prints into `Dockerfile.fips`,

@@ -1,7 +1,13 @@
 name: release
 # Cutting a release is a deliberate act, so this workflow is dispatch only. It
-# always operates on the head of `main`, whatever ref it is dispatched from, so
-# that a release is always "what main is right now".
+# always operates on the head of `main`, so that a release is always "what main
+# is right now".
+#
+# The job runs in the environment `release`, which accepts only `main` and waits
+# for an approval by a member of the team `core` other than the person who
+# started the run. The environment holds the key of the GitHub App
+# `terrateamio-action-release`, whose token pushes the tags and creates the
+# release.
 #
 # Why tags at all: consumers pin `uses: terrateamio/action@<ref>`. Dependabot
 # compares that ref against this repository's TAGS. Before these tags existed
@@ -47,7 +53,7 @@ on:
         default: false
         type: boolean
 permissions:
-  contents: write
+  contents: read
   packages: write
 concurrency:
   group: release-main
@@ -55,6 +61,7 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    environment: release
     steps:
       -
         # Always main, never the dispatched ref. This also means
@@ -66,6 +73,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          persist-credentials: false
       -
         # Computes the version, refuses to reuse a tag, and reports the previous
         # stable tag. All three answers come from the same tag list.
@@ -132,6 +140,16 @@ jobs:
           tags: ${{ steps.tags.outputs.action_fips }}
           platforms: linux/amd64,linux/arm64
       -
+        # The token expires after one hour, so the builds come first.
+        name: Get the token of the release App
+        id: app-token
+        if: ${{ !inputs.dry_run }}
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      -
         # After the images, so that a failed build leaves no tag behind and the
         # release can be retried with the same number.
         #
@@ -142,8 +160,10 @@ jobs:
         if: ${{ !inputs.dry_run }}
         env:
           VERSION: ${{ steps.version.outputs.semver_tag }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           set -euo pipefail
+          gh auth setup-git
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git tag -a "${VERSION}" -m "Release ${VERSION}"
@@ -157,6 +177,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.semver_tag }}
           MAJOR_TAG: ${{ steps.version.outputs.major_tag }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           set -euo pipefail
           COMMIT="$(git rev-parse "${VERSION}^{commit}")"
@@ -169,7 +190,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.semver_tag }}
           IS_PRERELEASE: ${{ steps.version.outputs.is_prerelease }}
           PREV: ${{ steps.version.outputs.prev_stable_tag }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           set -euo pipefail
           # PREV is the previous STABLE tag, so a release that follows a
