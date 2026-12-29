@@ -3,6 +3,7 @@ import json
 import logging
 import os
 
+import drift_plans
 import requests_retry
 import workflow
 
@@ -189,7 +190,9 @@ def maybe_create_issue(state, config):
     run_kind = state.env['TERRATEAM_RUN_KIND']
     results_file = state.env['TERRATEAM_RESULTS_FILE']
     if run_kind == 'drift' and os.path.isfile(results_file):
-        dirspaces_with_changes = extract_dirspace_plans(state.env['TERRATEAM_RESULTS_FILE'])
+        dirspaces_with_changes = drift_plans.reported_plans(
+            config,
+            extract_dirspace_plans(state.env['TERRATEAM_RESULTS_FILE']))
         if dirspaces_with_changes:
             dirspaces_with_changes.sort(key=lambda v: (v['dir'], v['workspace']))
 
