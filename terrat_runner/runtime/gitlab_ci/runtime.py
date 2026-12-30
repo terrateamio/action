@@ -3,16 +3,20 @@ import subprocess
 import sys
 
 from . import core
+from . import log_mask
 
 from . import workflow_step_drift_create_issue
 
 
 class Runtime(object):
+    def __init__(self):
+        log_mask.install()
+
     def initialize(self, state):
         return state
 
     def set_secret(self, secret):
-        pass
+        log_mask.add_secret(secret)
 
     def steps(self):
         return {
@@ -31,6 +35,11 @@ class Runtime(object):
 
     def is_command(self, str):
         return str.startswith('::add-mask::')
+
+    def run_command(self, line):
+        for secret in self.extract_secrets(line):
+            self.set_secret(secret)
+        sys.stdout.write(line)
 
     def extract_secrets(self, str):
         secrets = []

@@ -7,6 +7,7 @@ import subprocess
 import cmd
 import infracost
 import retry
+import run_state
 import workflow
 
 
@@ -60,7 +61,6 @@ def _configure_infracost(state, config):
     env = state.env
     if INFRACOST_API_KEY in env:
         logging.info('INFRACOST : SETUP : PUBLIC_ENDPOINT')
-        state.runtime.set_secret(env[INFRACOST_API_KEY].strip())
         _run_retry(state,
                    ['infracost',
                     'configure',
@@ -150,6 +150,7 @@ def run(state, config):
 
     try:
         logging.info('INFRACOST : SETUP')
+        state = run_state.set_secret(state, state.env.get(INFRACOST_API_KEY, '').strip())
         _configure_infracost(state, config)
 
         _create_base_infracost(state, infracost_dir, prev_infracost)

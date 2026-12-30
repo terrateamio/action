@@ -4,6 +4,7 @@ import logging
 import os
 
 import drift_plans
+import masking
 import requests_retry
 import workflow
 
@@ -195,6 +196,8 @@ def maybe_create_issue(state, config):
             extract_dirspace_plans(state.env['TERRATEAM_RESULTS_FILE']))
         if dirspaces_with_changes:
             dirspaces_with_changes.sort(key=lambda v: (v['dir'], v['workspace']))
+            dirspaces_with_changes = [
+                {**d, 'plan': masking.mask(state, d['plan'])} for d in dirspaces_with_changes]
 
             update_terrateam_github_token = state.runtime.steps()['update_terrateam_github_token']
             result = update_terrateam_github_token(state, {})

@@ -5,6 +5,7 @@ import tempfile
 
 import api
 import cmd
+import masking
 import repo_config as rc
 
 
@@ -47,6 +48,10 @@ def _cleanup(terrateam_root, files):
             for v in files]
 
 
+def _put_msg(state, msg):
+    api.work_manifest_put(state, json={'msg': masking.mask(state, msg)})
+
+
 def run(state):
     tree_builder = rc.get_tree_builder(state.repo_config)
 
@@ -81,12 +86,12 @@ def run(state):
                     api.work_manifest_put(state, json={'files': tree})
                 except json.JSONDecodeError as exn:
                     logging.exception('Failed to decode JSON')
-                    api.work_manifest_put(state, json={'msg': exn.msg})
+                    _put_msg(state, exn.msg)
                 except Exception as exn:
                     logging.exception('Unknown failure')
-                    api.work_manifest_put(state, json={'msg': str(exn)})
+                    _put_msg(state, str(exn))
             else:
-                api.work_manifest_put(state, json={'msg': '\n'.join([stderr, stdout])})
+                _put_msg(state, '\n'.join([stderr, stdout]))
         except Exception as exn:
             logging.exception('Unknown failure')
-            api.work_manifest_put(state, json={'msg': str(exn)})
+            _put_msg(state, str(exn))

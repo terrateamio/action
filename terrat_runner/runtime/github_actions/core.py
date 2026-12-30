@@ -51,7 +51,9 @@ def _encode_properties(properties):
 
 def issue_cmd(cmd, properties, msg):
     s = CMD_STR + cmd + _encode_properties(properties) + CMD_STR + _escape_data(msg)
-    return sys.stdout.write(s + '\n')
+    sys.stdout.write(s + '\n')
+    # GitHub masks what comes after the command, and stderr is not buffered.
+    sys.stdout.flush()
 
 
 def set_secret(secret):

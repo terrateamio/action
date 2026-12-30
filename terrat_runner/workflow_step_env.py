@@ -76,9 +76,6 @@ def run_source(state, config):
         with open(tmp.name, 'r') as f:
             lines = f.read()
 
-        for line in lines.splitlines():
-            logging.info('cwd=%s : %s', state.working_dir, line)
-
     if result.success:
         state = result.state
         cmd_output = result.payload['text']
@@ -93,6 +90,10 @@ def run_source(state, config):
 
         state = state._replace(env=env)
         result = result._replace(state=state)
+
+    # The runtime masks a value only after it is set as a secret.
+    for line in lines.splitlines():
+        logging.info('cwd=%s : %s', state.working_dir, line)
 
     payload = {
         'cmd': result.payload.get('cmd', config['cmd']),

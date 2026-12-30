@@ -63,6 +63,11 @@ class Runtime(object):
     def is_command(self, str):
         return str.startswith('::add-mask::')
 
+    def run_command(self, line):
+        sys.stdout.write(line)
+        # As in [core.issue_cmd].
+        sys.stdout.flush()
+
     def extract_secrets(self, str):
         secrets = []
         for s in str.splitlines():

@@ -14,6 +14,7 @@ import engine_stategraph
 import engine_terragrunt
 import engine_tf
 import hooks
+import masking
 import repo_config as rc
 import results_compat
 import run_state
@@ -128,66 +129,12 @@ def set_engine_env(env, repo_config, engine, repo_root, working_dir):
             version)
 
 
-def _mask_output(secrets, unmasked, output):
-    # If the output exactly matches anything in unmasked then return output
-    # unchanged.
-    if output in unmasked:
-        return output
-    else:
-        for secret in secrets:
-            if secret in output:
-                output = output.replace(secret, '***')
-        return output
-
-
-# Mask all secrets in value, unless masking it would alter an value in
-# "unmasked"
-def _mask_secrets(secrets, unmasked, value):
-    if isinstance(value, str):
-        return _mask_output(secrets, unmasked, value)
-    elif isinstance(value, dict):
-        ret = {}
-        for k, v in value.items():
-            ret[k] = _mask_secrets(secrets, unmasked, v)
-        return ret
-    elif isinstance(value, list):
-        ret = []
-        for v in value:
-            ret.append(_mask_secrets(secrets, unmasked, v))
-        return ret
-    else:
-        return value
-
-
-def _extract_secrets(runtime, value):
-    if isinstance(value, str):
-        return runtime.extract_secrets(value)
-    elif isinstance(value, dict):
-        ret = []
-        for v in value.values():
-            ret.extend(_extract_secrets(runtime, v))
-        return ret
-    elif isinstance(value, list):
-        ret = []
-        for v in value:
-            ret.extend(_extract_secrets(runtime, v))
-        return ret
-    else:
-        return []
-
-
 def _store_results(state, results):
     unmasked = set([ds['path'] for ds in state.work_manifest['changed_dirspaces']]
                    + [ds['workspace'] for ds in state.work_manifest['changed_dirspaces']]
                    + [step['step'] for step in results['steps']])
 
-    # Collect any secrets that are in the result output.  Sort the secrets by
-    # longest-first.  This ensures that the longest secret is always matched
-    # first when masking.
-    secrets = _extract_secrets(state.runtime, results)
-    secrets = state.secrets | set(secrets)
-    secrets = sorted(secrets, key=len, reverse=True)
-    results = _mask_secrets(secrets, unmasked, results)
+    results = masking.mask(state, results, unmasked)
     results = results_compat.transform(state, results)
 
     return api.work_manifest_put(state, json=results)
@@ -280,6 +227,11 @@ def _run(state, exec_cb):
         state = state._replace(success=state.success and s.success)
         state = run_state.combine_secrets(state, s)
         steps.extend(r['outputs'])
+
+    # A dirspace runs in a worker process, so what its output declares as a
+    # secret is not yet known here.
+    for secret in masking.extract(state.runtime, steps):
+        state = run_state.set_secret(state, secret)
 
     logging.debug('EXEC : HOOKS : POST')
 

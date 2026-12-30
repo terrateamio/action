@@ -24,15 +24,15 @@ from runtime.gitlab_ci import runtime as gitlab_ci
 DEFAULT_API_BASE_URL = 'https://app.terrateam.io'
 
 
-def set_env_context(env, context):
+def set_env_context(env, contexts, name):
     try:
-        vals = json.loads(context)
+        vals = json.loads(contexts.get(name, '{}'))
 
         if vals:
             for k, v in vals.items():
                 env[k] = str(v)
     except json.decoder.JSONDecodeError as exn:
-        logging.error('Failed to decode {}'.format(context))
+        logging.error('Failed to decode %s', name)
         logging.exception(exn)
 
 
@@ -40,9 +40,9 @@ def set_env_context(env, context):
 # contexts, for settings that must be read before the work manifest is loaded.
 def startup_env():
     env = os.environ.copy()
-    set_env_context(env, env.get('SECRETS_CONTEXT', '{}'))
-    set_env_context(env, env.get('VARIABLES_CONTEXT', '{}'))
-    set_env_context(env, env.get('ENVIRONMENT_CONTEXT', '{}'))
+    set_env_context(env, env, 'SECRETS_CONTEXT')
+    set_env_context(env, env, 'VARIABLES_CONTEXT')
+    set_env_context(env, env, 'ENVIRONMENT_CONTEXT')
     return env
 
 
@@ -348,13 +348,13 @@ def run(args, env):
         env['TG_REMOTE'] = state.api_base_url + '/tenv/' + state.work_token
 
     secret_env = {}
-    set_env_context(secret_env, env.get('SECRETS_CONTEXT', '{}'))
+    set_env_context(secret_env, env, 'SECRETS_CONTEXT')
     for k, v in secret_env.items():
         state = run_state.set_secret(state, v)
         env[k] = v
 
-    set_env_context(env, env.get('VARIABLES_CONTEXT', '{}'))
-    set_env_context(env, env.get('ENVIRONMENT_CONTEXT', '{}'))
+    set_env_context(env, env, 'VARIABLES_CONTEXT')
+    set_env_context(env, env, 'ENVIRONMENT_CONTEXT')
 
     # Move this to run-time
     for k, v in env.items():

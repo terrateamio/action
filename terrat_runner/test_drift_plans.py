@@ -83,15 +83,17 @@ class DriftPlansTest(unittest.TestCase):
         self.assertFalse(drift_plans.is_output_only(RESOURCE_CHANGE))
         self.assertFalse(drift_plans.is_output_only(''))
 
-    def _reported(self, module, config, plans):
+    def _dirspaces(self, module, config, plans):
         with tempfile.TemporaryDirectory() as tmpdir:
             results_file = os.path.join(tmpdir, 'results.json')
             with open(results_file, 'w') as f:
                 json.dump({'steps': [plan_step(d, p) for d, p in plans]}, f)
 
             state = SimpleNamespace(
-                env={'TERRATEAM_RUN_KIND': 'drift', 'TERRATEAM_RESULTS_FILE': results_file})
+                env={'TERRATEAM_RUN_KIND': 'drift', 'TERRATEAM_RESULTS_FILE': results_file},
+                secrets=set(['s3cret']))
             state.runtime = SimpleNamespace(
+                extract_secrets=lambda _s: [],
                 steps=lambda: {
                     'update_terrateam_github_token':
                     lambda s, c: SimpleNamespace(success=True, state=s)})
@@ -102,7 +104,18 @@ class DriftPlansTest(unittest.TestCase):
             if not create.called:
                 return None
 
-            return [d['dir'] for d in create.call_args.args[1]]
+            return create.call_args.args[1]
+
+    def _reported(self, module, config, plans):
+        dirspaces = self._dirspaces(module, config, plans)
+        return dirspaces and [d['dir'] for d in dirspaces]
+
+    def test_masks_the_plan_and_not_the_directory(self):
+        for module in [github, gitlab]:
+            with self.subTest(module=module.__name__):
+                dirspaces = self._dirspaces(module, {}, [('s3cret', '+ tag = "s3cret"')])
+                self.assertEqual([(d['dir'], d['plan']) for d in dirspaces],
+                                 [('s3cret', '+ tag = "***"')])
 
     def test_maybe_create_issue(self):
         plans = [('outputs', OUTPUT_ONLY),
