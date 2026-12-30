@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Sign a pushed multi-platform image and attach its attestations.
+#
+# Usage: sign_image <image> <digest of the index>
+#
+# The index and every manifest under it get a signature. The index and the
+# manifest of each platform get a SLSA v1 provenance attestation. The manifest
+# of each platform also gets an SPDX SBOM attestation; the index carries none.
+#
+# Environment variables (all but SYFT are set by GitHub Actions):
+#   GITHUB_SERVER_URL          - e.g. https://github.com
+#   GITHUB_REPOSITORY          - owner/repo
+#   GITHUB_WORKFLOW_REF        - owner/repo/<path>@<ref>
+#   GITHUB_REF                 - the ref the run was started on
+#   GITHUB_RUN_ID              - run identifier
+#   GITHUB_RUN_ATTEMPT         - (Optional) attempt number, defaults to 1
+#   GITHUB_EVENT_NAME          - (Optional)
+#   GITHUB_REPOSITORY_ID       - (Optional)
+#   GITHUB_REPOSITORY_OWNER_ID - (Optional)
+#   SYFT                       - (Optional) path of syft, defaults to syft
+
+IMAGE="${1:?usage: sign_image <image> <digest>}"
+DIGEST="${2:?usage: sign_image <image> <digest>}"
+SYFT="${SYFT:-syft}"
+
+if [[ ! "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+  echo "Error: '${DIGEST}' is not a digest" >&2
+  exit 1
+fi
+
+REPO_URL="${GITHUB_SERVER_URL:?}/${GITHUB_REPOSITORY:?}"
+WORKFLOW_PATH="${GITHUB_WORKFLOW_REF:?}"
+WORKFLOW_PATH="${WORKFLOW_PATH#"${GITHUB_REPOSITORY}"/}"
+WORKFLOW_PATH="${WORKFLOW_PATH%%@*}"
+# The release checks out the head of main, which can be newer than GITHUB_SHA.
+COMMIT="$(git rev-parse HEAD)"
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "${WORK}"' EXIT
+
+jq -n \
+  --arg repo_url "${REPO_URL}" \
+  --arg workflow_path "${WORKFLOW_PATH}" \
+  --arg ref "${GITHUB_REF:?}" \
+  --arg commit "${COMMIT}" \
+  --arg event_name "${GITHUB_EVENT_NAME:-}" \
+  --arg repository_id "${GITHUB_REPOSITORY_ID:-}" \
+  --arg repository_owner_id "${GITHUB_REPOSITORY_OWNER_ID:-}" \
+  --arg run_id "${GITHUB_RUN_ID:?}" \
+  --arg run_attempt "${GITHUB_RUN_ATTEMPT:-1}" \
+  '{
+    buildDefinition: {
+      buildType: "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+      externalParameters: {
+        workflow: { ref: $ref, repository: $repo_url, path: $workflow_path },
+        vars: {}
+      },
+      internalParameters: {
+        github: {
+          event_name: $event_name,
+          repository_id: $repository_id,
+          repository_owner_id: $repository_owner_id
+        }
+      },
+      resolvedDependencies: [
+        { uri: ("git+" + $repo_url + "@" + $ref), digest: { gitCommit: $commit } }
+      ]
+    },
+    runDetails: {
+      builder: { id: ($repo_url + "/" + $workflow_path + "@" + $ref) },
+      metadata: { invocationId: ($repo_url + "/actions/runs/" + $run_id + "/attempts/" + $run_attempt) }
+    }
+  }' > "${WORK}/provenance.json"
+
+# Buildx adds manifests with the platform unknown/unknown to the index. They
+# hold build metadata, not an image, so syft cannot read them.
+docker buildx imagetools inspect --raw "${IMAGE}@${DIGEST}" > "${WORK}/index.json"
+PLATFORMS="$(jq -r '.manifests[] | select(.platform.os != "unknown") | .digest' "${WORK}/index.json")"
+if [ -z "${PLATFORMS}" ]; then
+  echo "Error: ${IMAGE}@${DIGEST} lists no platform" >&2
+  exit 1
+fi
+
+cosign sign --yes --recursive "${IMAGE}@${DIGEST}"
+for REF in "${DIGEST}" ${PLATFORMS}; do
+  cosign attest --yes --type slsaprovenance1 \
+    --predicate "${WORK}/provenance.json" "${IMAGE}@${REF}"
+done
+for REF in ${PLATFORMS}; do
+  "${SYFT}" scan "registry:${IMAGE}@${REF}" -o "spdx-json=${WORK}/full.spdx.json"
+  # The transparency log refuses a request over 4 MB, so the SBOM lists the
+  # packages and their relationships, without the files.
+  jq -c '
+    ([.files[]?.SPDXID] | map({(.): true}) | add // {}) as $files
+    | del(.files)
+    | .relationships |= map(select(($files[.spdxElementId] or $files[.relatedSpdxElement]) | not))
+    | .packages |= map(.filesAnalyzed = false | del(.packageVerificationCode, .licenseInfoFromFiles))
+  ' "${WORK}/full.spdx.json" > "${WORK}/sbom.spdx.json"
+  cosign attest --yes --type spdxjson \
+    --predicate "${WORK}/sbom.spdx.json" "${IMAGE}@${REF}"
+done

@@ -55,6 +55,8 @@ on:
 permissions:
   contents: read
   packages: write
+  # cosign exchanges this token for a signing certificate.
+  id-token: write
 concurrency:
   group: release-main
   cancel-in-progress: false
@@ -125,6 +127,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       -
         name: Build and push action
+        id: action
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           push: ${{ !inputs.dry_run }}
@@ -133,12 +136,39 @@ jobs:
           platforms: linux/amd64,linux/arm64
       -
         name: Build and push fips action
+        id: action_fips
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           push: ${{ !inputs.dry_run }}
           file: Dockerfile.fips
           tags: ${{ steps.tags.outputs.action_fips }}
           platforms: linux/amd64,linux/arm64
+      -
+        name: Install cosign
+        if: ${{ !inputs.dry_run }}
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+      -
+        name: Install syft
+        id: syft
+        if: ${{ !inputs.dry_run }}
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          syft-version: v1.54.1
+      -
+        # The certificate records this workflow and its branch, and it goes to
+        # the public Sigstore transparency log.
+        name: Sign and attest the images
+        if: ${{ !inputs.dry_run }}
+        env:
+          ACTION_DIGEST: ${{ steps.action.outputs.digest }}
+          ACTION_FIPS_DIGEST: ${{ steps.action_fips.outputs.digest }}
+          SYFT: ${{ steps.syft.outputs.cmd }}
+        run: |
+          set -euo pipefail
+          ./scripts/sign_image ghcr.io/terrateamio/action "${ACTION_DIGEST}"
+          ./scripts/sign_image ghcr.io/terrateamio/action-fips "${ACTION_FIPS_DIGEST}"
       -
         # The token expires after one hour, so the builds come first.
         name: Get the token of the release App
