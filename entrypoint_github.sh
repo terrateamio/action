@@ -15,10 +15,12 @@ for version_dir in "${TENV_ROOT:-$HOME/.tenv}"/*/*/; do
 done
 
 # Start the Terrat Runner with SSH agent
+# One stream: Docker does not keep the order between stdout and stderr, and
+# GitHub masks a secret only in what comes after its add-mask command.
 echo "Starting Terrat Runner"
 ssh-agent python3 /terrat_runner/main.py \
         --work-token "$WORK_TOKEN" \
         --workspace "$GITHUB_WORKSPACE" \
         --api-base-url "$API_BASE_URL" \
         --run-id "$GITHUB_RUN_ID" \
-        --sha "$GITHUB_SHA"
+        --sha "$GITHUB_SHA" 2>&1

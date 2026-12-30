@@ -64,4 +64,6 @@ def set_secret(state, secret):
 
 
 def combine_secrets(state, s):
-    return state._replace(secrets=state.secrets | s.secrets)
+    for secret in s.secrets - state.secrets:
+        state = set_secret(state, secret)
+    return state
