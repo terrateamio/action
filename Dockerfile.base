@@ -114,9 +114,20 @@ RUN echo "AWSCLI_VERSION: ${AWSCLI_VERSION}" && \
     rm -rf /tmp/awscli
 
 ENV CHECKOV_VERSION=3.3.16
+# policy_sentry only calls orjson.loads, and json.loads takes the same input. The scan of
+# an IAM policy fails the build when a new Checkov version needs orjson.
 RUN python3 -m venv /opt/checkov && \
     /opt/checkov/bin/pip install --no-cache-dir checkov==${CHECKOV_VERSION} && \
-    ln -s /opt/checkov/bin/checkov /usr/local/bin/checkov
+    /opt/checkov/bin/python -m pip uninstall -y orjson && \
+    grep -rl '^import orjson$' /opt/checkov/lib/python3*/site-packages/policy_sentry | \
+      xargs sed -i 's/^import orjson$/import json as orjson/' && \
+    ln -s /opt/checkov/bin/checkov /usr/local/bin/checkov && \
+    mkdir /tmp/checkov-test && \
+    printf '%s\n' 'resource "aws_iam_policy" "test" {' \
+      '  policy = jsonencode({ Statement = [{ Effect = "Allow", Action = ["iam:*"], Resource = "*" }] })' \
+      '}' > /tmp/checkov-test/main.tf && \
+    checkov -d /tmp/checkov-test --check CKV_AWS_286 --compact --soft-fail | grep 'FAILED for resource' && \
+    rm -rf /tmp/checkov-test
 
 # The release the stategraph proxy on PATH runs. The proxy replaces it when
 # STATEGRAPH_VERSION asks for another version. The base workflows pass the latest release
