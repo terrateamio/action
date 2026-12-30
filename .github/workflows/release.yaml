@@ -48,14 +48,15 @@ on:
         required: false
         type: string
       dry_run:
-        description: 'Build everything, publish nothing.'
+        description: 'Build and scan everything, publish nothing.'
         required: false
         default: false
         type: boolean
 permissions:
   contents: read
   packages: write
-  # cosign exchanges this token for a signing certificate.
+  # cosign exchanges this token for a signing certificate, and
+  # scripts/check_release_scan identifies the run with it.
   id-token: write
 concurrency:
   group: release-main
@@ -126,10 +127,42 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       -
+        name: Install trivy
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.70.0
+      -
+        # Before the push: a fixable HIGH or CRITICAL finding with no risk
+        # acceptance stops the release, and so does a scan that fails. The steps
+        # below push the layers that these builds leave in the cache. The log is
+        # public, so it gets the number of findings only.
+        name: Scan the images
+        env:
+          MAJOR_TAG: ${{ steps.version.outputs.major_tag }}
+        run: |
+          set -euo pipefail
+          REPORTS=()
+          scan () {
+            local name="$1" dockerfile="$2" arch report
+            for arch in amd64 arm64; do
+              report="${RUNNER_TEMP}/${name}-${arch}.json"
+              docker buildx build --platform "linux/${arch}" --file "${dockerfile}" \
+                --output "type=docker,dest=${RUNNER_TEMP}/image.tar" .
+              trivy image --quiet --scanners vuln --input "${RUNNER_TEMP}/image.tar" \
+                --format json --output "${report}"
+              REPORTS+=("ghcr.io/terrateamio/${name}:${MAJOR_TAG}=${report}")
+            done
+          }
+          scan action Dockerfile
+          scan action-fips Dockerfile.fips
+          rm "${RUNNER_TEMP}/image.tar"
+          ./scripts/check_release_scan "${REPORTS[@]}"
+      -
         name: Build and push action
         id: action
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
+          context: .
           push: ${{ !inputs.dry_run }}
           file: Dockerfile
           tags: ${{ steps.tags.outputs.action }}
@@ -139,6 +172,7 @@ jobs:
         id: action_fips
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
+          context: .
           push: ${{ !inputs.dry_run }}
           file: Dockerfile.fips
           tags: ${{ steps.tags.outputs.action_fips }}
