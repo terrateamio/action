@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 
+import registry_token
 import repo_config
 import run_state
 import server_auth
@@ -355,6 +356,8 @@ def run(args, env):
 
     set_env_context(env, env, 'VARIABLES_CONTEXT')
     set_env_context(env, env, 'ENVIRONMENT_CONTEXT')
+
+    state = run_state.set_secret(state, registry_token.set_env(env, wm))
 
     # Move this to run-time
     for k, v in env.items():
