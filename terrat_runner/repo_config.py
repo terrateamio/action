@@ -48,19 +48,6 @@ def _get_hooks(hooks):
         }
 
 
-def _get_integrations(repo_config, workflow_integrations):
-    global_integrations = _get(repo_config, 'integrations', {})
-    resourcely = _get(workflow_integrations,
-                      'resourcely',
-                      _get(global_integrations, 'resourcely', {}))
-    return {
-        'resourcely': {
-            'enabled': _get(resourcely, 'enabled', False),
-            'extra_args': _get(resourcely, 'extra_args', [])
-        }
-    }
-
-
 def get_all_hooks(repo_config):
     return _get_hooks(_get(_get(repo_config, 'hooks', {}), 'all', {}))
 
@@ -104,7 +91,6 @@ def get_workflow(repo_config, idx):
     cfg = {
         'apply': workflow.get('apply', _default_apply_workflow()),
         'plan': workflow.get('plan', _default_plan_workflow()),
-        'integrations': _get_integrations(repo_config, _get(workflow, 'integrations', {})),
         'storage': _get(workflow, 'storage', _get(repo_config, 'storage', {}))
     }
 
@@ -166,7 +152,6 @@ def get_default_workflow(repo_config):
         'apply': _default_apply_workflow(),
         'plan': _default_plan_workflow(),
         'engine': get_engine(repo_config),
-        'integrations': _get_integrations(repo_config, {}),
         'storage': _get(repo_config, 'storage', {})
     }
 

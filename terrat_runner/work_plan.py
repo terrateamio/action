@@ -8,16 +8,6 @@ import workflow_step
 import workflow_step_terrateam_ssh_key_setup
 
 
-def _merge_integrations(state, steps, integrations):
-    if state.work_manifest.get('run_kind') == 'pr' and integrations['resourcely']['enabled']:
-        steps = steps + [{
-            'type': 'resourcely',
-            'extra_args': integrations['resourcely'].get('extra_args', [])
-        }]
-
-    return steps
-
-
 class Exec(work_exec.ExecInterface):
     def pre_hooks(self, state):
         pre_hooks = state.runtime.update_pre_hook_steps(
@@ -107,15 +97,13 @@ class Exec(work_exec.ExecInterface):
             state = state._replace(env=env,
                                    engine=work_exec.convert_engine(workflow['engine']))
 
-            plan_steps = _merge_integrations(state, workflow['plan'], workflow['integrations'])
-
             state = workflow_step.run_steps(
                 state._replace(working_dir=os.path.join(state.working_dir, path),
                                path=path,
                                workspace=workspace,
                                workflow=workflow),
                 {'type': 'dirspace', 'dir': path, 'workspace': workspace},
-                state.runtime.update_workflow_steps('plan', plan_steps))
+                state.runtime.update_workflow_steps('plan', workflow['plan']))
 
             result = {
                 'path': path,
