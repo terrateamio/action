@@ -77,6 +77,13 @@ def run_steps(state, scope, steps):
     valid_steps = STEPS.copy()
     valid_steps.update(state.runtime.steps())
 
+    engine = getattr(state, 'engine', None)
+    if engine is not None and hasattr(engine, 'prepare'):
+        try:
+            engine.prepare(state)
+        except Exception:
+            logging.exception('ENGINE : PREPARE : %s', state.working_dir)
+
     results = []
 
     for step in steps:
