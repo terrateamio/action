@@ -167,10 +167,10 @@ RUN ARCH=$(uname -m | sed 's/x86_64/amd64/g' | sed 's/aarch64/arm64/g') && \
     /tmp/conftest/go/bin/go get ${CONFTEST_GO_DEPS} && \
     /tmp/conftest/go/bin/go build -trimpath \
         -ldflags "-s -w -X github.com/open-policy-agent/conftest/internal/version.Version=${CONFTEST_VERSION}" \
-        -o /usr/local/bin/conftest . && \
+        -o /opt/conftest/bin/conftest . && \
     cd / && \
     rm -rf /tmp/conftest && \
-    conftest --version
+    /opt/conftest/bin/conftest --version
 
 ENV OPA_VERSION=1.7.1
 
@@ -182,12 +182,11 @@ RUN python3 -m venv /opt/checkov && \
     /opt/checkov/bin/python -m pip uninstall -y orjson && \
     grep -rl '^import orjson$' /opt/checkov/lib/python3*/site-packages/policy_sentry | \
       xargs sed -i 's/^import orjson$/import json as orjson/' && \
-    ln -s /opt/checkov/bin/checkov /usr/local/bin/checkov && \
     mkdir /tmp/checkov-test && \
     printf '%s\n' 'resource "aws_iam_policy" "test" {' \
       '  policy = jsonencode({ Statement = [{ Effect = "Allow", Action = ["iam:*"], Resource = "*" }] })' \
       '}' > /tmp/checkov-test/main.tf && \
-    checkov -d /tmp/checkov-test --check CKV_AWS_286 --compact --soft-fail | grep 'FAILED for resource' && \
+    /opt/checkov/bin/checkov -d /tmp/checkov-test --check CKV_AWS_286 --compact --soft-fail | grep 'FAILED for resource' && \
     rm -rf /tmp/checkov-test
 
 # The release the stategraph proxy on PATH runs. The proxy replaces it when
@@ -210,13 +209,14 @@ RUN echo "STATEGRAPH_LATEST_VERSION: ${STATEGRAPH_LATEST_VERSION}" && \
 ENV RESOURCELY_VERSION=1.0.45
 
 COPY ./bin/ /usr/local/bin
-COPY proxy/bin /usr/local/proxy/bin
+COPY proxy /usr/local/proxy
+# The proxies run the versions of the image, or the ones that CHECKOV_VERSION and CONFTEST_VERSION
+# ask for.
+RUN ln -s /usr/local/proxy/bin/checkov /usr/local/proxy/bin/conftest /usr/local/bin/
 COPY conftest-wrapper /usr/local/bin/conftest-wrapper
 COPY checkov-wrapper /usr/local/bin/checkov-wrapper
 COPY cdktf-setup.sh /cdktf-setup.sh
 COPY gcloud-cli-setup.sh /gcloud-cli-setup.sh
-COPY azure-cli-setup.sh /azure-cli-setup.sh
-COPY kubectl-cli-setup.sh /kubectl-cli-setup.sh
 
 RUN mkdir /usr/local/share/keys
 

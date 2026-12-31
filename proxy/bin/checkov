@@ -3,15 +3,22 @@
 set -e
 set -u
 
-CHECKOV_VERSION="${CHECKOV_VERSION:-2.5.10}"
+. /usr/local/proxy/lib/install.sh
 
-if [[ ! -f /usr/local/bin/checkov ]]; then
-    flock /tmp/checkov-install pip3 install --quiet "checkov==${CHECKOV_VERSION}"
-else
-    INSTALLED_VERSION=$(checkov --version 2>/dev/null | grep -oP '\d+\.\d+\.\d+' | head -n1 || echo "")
-    if [[ "$INSTALLED_VERSION" != "$CHECKOV_VERSION" ]]; then
-        flock /tmp/checkov-install pip3 install --quiet --upgrade "checkov==${CHECKOV_VERSION}"
-    fi
+BUNDLED=/opt/checkov
+VERSION="${CHECKOV_VERSION:-}"
+VERSION="${VERSION#v}"
+DIR=$(tool_dir checkov "${VERSION}")
+
+if [ -z "${VERSION}" ] || compgen -G "${BUNDLED}/lib/python3*/site-packages/checkov-${VERSION}.dist-info" > /dev/null; then
+    exec "${BUNDLED}/bin/checkov" "$@"
 fi
 
-exec checkov "$@"
+PIP_ARGS=("checkov==${VERSION}")
+
+install_checkov() {
+    install_python "$1" && "$1/bin/checkov" --version
+}
+
+install_or_use "${BUNDLED}/bin/checkov" "${DIR}" bin/checkov install_checkov
+exec "${TOOL_BIN}" "$@"

@@ -3,36 +3,18 @@
 set -e
 set -u
 
-VAULT_VERSION="${VAULT_VERSION:-1.18.3}"
-ARCH=$(uname -m | sed 's/x86_64/amd64/g' | sed 's/aarch64/arm64/g')
+. /usr/local/proxy/lib/install.sh
 
-if [[ ! -f /usr/local/bin/vault ]]; then
-    flock /tmp/vault-install bash -c "
-        curl \
-          -fsSL \
-          -o \
-          /tmp/vault.zip \
-          \"https://releases.hashicorp.com/vault/${VAULT_VERSION}/vault_${VAULT_VERSION}_linux_${ARCH}.zip\"
-        unzip -q -o /tmp/vault.zip -d /tmp
-        mv /tmp/vault /usr/local/bin/vault
-        chmod +x /usr/local/bin/vault
-        rm -f /tmp/vault.zip
-    "
-else
-    INSTALLED_VERSION=$(/usr/local/bin/vault version 2>/dev/null | grep -oP 'Vault v\K[0-9.]+' || echo "")
-    if [[ "$INSTALLED_VERSION" != "$VAULT_VERSION" ]]; then
-        flock /tmp/vault-install bash -c "
-            curl \
-              -fsSL \
-              -o \
-              /tmp/vault.zip \
-              \"https://releases.hashicorp.com/vault/${VAULT_VERSION}/vault_${VAULT_VERSION}_linux_${ARCH}.zip\"
-            unzip -q -o /tmp/vault.zip -d /tmp
-            mv /tmp/vault /usr/local/bin/vault
-            chmod +x /usr/local/bin/vault
-            rm -f /tmp/vault.zip
-        "
-    fi
-fi
+VERSION="${VAULT_VERSION:-$(tool_version vault)}"
+DIR=$(tool_dir vault "${VERSION}")
 
-exec /usr/local/bin/vault "$@"
+install_vault() {
+    local base="https://releases.hashicorp.com/vault/${VERSION}/vault_${VERSION}"
+
+    fetch vault "${VERSION}" "${base}_linux_${TOOL_ARCH}.zip" "${base}_SHA256SUMS" "$1/vault.zip" \
+        && unzip -q -o "$1/vault.zip" vault -d "$1" \
+        && rm -f "$1/vault.zip"
+}
+
+install_tool "${DIR}" install_vault
+exec "${DIR}/vault" "$@"

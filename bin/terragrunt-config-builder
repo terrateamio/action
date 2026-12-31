@@ -24,7 +24,8 @@ import re
 
 
 TERRAGRUNT_DEFAULT_VERSION = '0.75.3'
-PYTHON_HCL2_VERSION = os.environ.get('TERRAGRUNT_CONFIG_BUILDER_PYTHON_HCL2_VERSION', '7.3.1')
+PYTHON_HCL2_VERSION = os.environ.get('TERRAGRUNT_CONFIG_BUILDER_PYTHON_HCL2_VERSION')
+PYTHON_HCL2_LOCK = '/usr/local/proxy/lib/python-hcl2.txt'
 PYTHON_HCL2_VENV = Path(os.environ.get('TERRAGRUNT_CONFIG_BUILDER_VENV', '/tmp/terragrunt-config-builder-python-hcl2'))
 
 
@@ -84,21 +85,26 @@ def ensure_hcl2():
             stderr=sys.stderr
         )
 
-    log(f"Installing python-hcl2=={PYTHON_HCL2_VERSION}")
+    if PYTHON_HCL2_VERSION:
+        requirement = [f'python-hcl2=={PYTHON_HCL2_VERSION}']
+    else:
+        requirement = ['--require-hashes', '-r', PYTHON_HCL2_LOCK]
+
+    log(f"Installing python-hcl2: {' '.join(requirement)}")
     subprocess.check_call(
         [
             str(pip),
             'install',
             '--disable-pip-version-check',
             '--no-cache-dir',
-            f'python-hcl2=={PYTHON_HCL2_VERSION}'
+            *requirement
         ],
         stdout=sys.stderr,
         stderr=sys.stderr
     )
 
     if not add_venv_site_packages(python):
-        raise ImportError(f"python-hcl2=={PYTHON_HCL2_VERSION} was installed but could not be imported")
+        raise ImportError("python-hcl2 was installed but could not be imported")
 
 
 def get_terragrunt_engine(config: Dict) -> Optional[Dict]:

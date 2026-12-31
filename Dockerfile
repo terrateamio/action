@@ -7,7 +7,8 @@ COPY entrypoint_github.sh /entrypoint_github.sh
 COPY post_entrypoint_github.sh /post_entrypoint_github.sh
 COPY terrat_runner /terrat_runner
 
-COPY proxy/bin /usr/local/proxy/bin
+COPY proxy /usr/local/proxy
+COPY cdktf-setup.sh /cdktf-setup.sh
 
 COPY bin/ /usr/local/bin
 

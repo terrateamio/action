@@ -3,10 +3,20 @@
 set -e
 set -u
 
-if [ -f /usr/bin/flyctl ]; then
-    exec /usr/local/bin/flyctl "$@"
-else
-    flock /tmp/fly-install bash -c 'curl -sL https://fly.io/install.sh | sh; ln -s ~/.fly/bin/flyctl /usr/local/bin'
-    exec /usr/local/bin/flyctl "$@"
-fi
+. /usr/local/proxy/lib/install.sh
 
+VERSION="${FLYCTL_VERSION:-$(tool_version flyctl)}"
+VERSION="${VERSION#v}"
+DIR=$(tool_dir flyctl "${VERSION}")
+
+install_flyctl() {
+    local base="https://github.com/superfly/flyctl/releases/download/v${VERSION}/flyctl_${VERSION}"
+    local arch="${TOOL_ARCH/amd64/x86_64}"
+
+    fetch flyctl "${VERSION}" "${base}_Linux_${arch}.tar.gz" "${base}_checksums.txt" "$1/flyctl.tar.gz" \
+        && tar -C "$1" -xzf "$1/flyctl.tar.gz" flyctl \
+        && rm -f "$1/flyctl.tar.gz"
+}
+
+install_tool "${DIR}" install_flyctl
+exec "${DIR}/flyctl" "$@"

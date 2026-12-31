@@ -3,29 +3,20 @@
 set -e
 set -u
 
+. /usr/local/proxy/lib/install.sh
+
 # ansible goes in a venv: a raw `pip install` fails on Debian trixie (PEP 668
-# externally-managed-environment). The venv persists for the life of the
-# container, so subsequent invocations exec it directly. passlib backs the
-# password_hash filter, which looks for the stdlib crypt module that Python 3.13
-# removed.
-ANSIBLE_VERSION="${ANSIBLE_VERSION:-}"
-ANSIBLE_VENV=/opt/ansible
-ANSIBLE_CORE=ansible-core
-
-if [[ -n "${ANSIBLE_VERSION}" ]]; then
-    ANSIBLE_CORE="ansible-core==${ANSIBLE_VERSION}"
+# externally-managed-environment). passlib backs the password_hash filter, which looks for the
+# stdlib crypt module that Python 3.13 removed.
+if [ -n "${ANSIBLE_VERSION:-}" ]; then
+    DIR=$(tool_dir ansible "${ANSIBLE_VERSION}")
+    PIP_ARGS=("ansible-core==${ANSIBLE_VERSION}" ansible pywinrm passlib)
+else
+    DIR=$(tool_dir ansible default)
+    PIP_ARGS=(--require-hashes -r "${TOOL_LIB}/ansible.txt")
 fi
 
-if [[ ! -x "${ANSIBLE_VENV}/bin/ansible-playbook" ]]; then
-    flock /tmp/ansible-playbook-install \
-        bash -c "python3 -m venv '${ANSIBLE_VENV}' && '${ANSIBLE_VENV}/bin/pip' install '${ANSIBLE_CORE}' ansible pywinrm passlib" 1>&2
-elif [[ -n "${ANSIBLE_VERSION}" ]]; then
-    INSTALLED_VERSION=$("${ANSIBLE_VENV}/bin/ansible-playbook" --version 2>/dev/null \
-        | sed -n 's/^ansible-playbook \[core \([0-9.]*\)\].*/\1/p' | head -n1 || echo "")
-    if [[ "${INSTALLED_VERSION}" != "${ANSIBLE_VERSION}" ]]; then
-        flock /tmp/ansible-playbook-install \
-            "${ANSIBLE_VENV}/bin/pip" install --upgrade "${ANSIBLE_CORE}" ansible pywinrm passlib 1>&2
-    fi
-fi
-
-exec "${ANSIBLE_VENV}/bin/ansible-playbook" "$@"
+install_tool "${DIR}" install_python
+# Hooks use the other commands of the venv through this path.
+[ -e /opt/ansible ] || ln -s "${DIR}" /opt/ansible 2> /dev/null || true
+exec "${DIR}/bin/ansible-playbook" "$@"
