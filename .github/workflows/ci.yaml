@@ -1,21 +1,70 @@
 name: ci
-# Verification only. This builds both Dockerfiles on every push so that a broken
-# build is caught at merge time, and pushes nothing.
+# Verification only. Nothing here is published.
 #
-# Only `main`, because release.yaml cuts releases from main, so main is what has
-# to be known good.
+# `test` builds each image for amd64 and runs the unit tests of the runner in
+# it, on each pull request and on `main`. `docker` builds both images for all
+# platforms on `main`, because release.yaml cuts releases from main, so main is
+# what has to be known good.
 #
 # Publishing lives in release.yaml, which is dispatch only. The image tag
 # ghcr.io/terrateamio/action:v1 follows releases.
 #
-# The workflow and job names are deliberately unchanged, because they may be
-# named as required status checks.
+# `test action` and `test action-fips` are required status checks on `main`.
+# Renaming one blocks every pull request until the ruleset has the new name.
 on:
+  pull_request:
   push:
     branches:
       - 'main'
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 jobs:
+  test:
+    name: test ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: action
+            dockerfile: Dockerfile
+          - image: action-fips
+            dockerfile: Dockerfile.fips
+    steps:
+      -
+        name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      -
+        name: Build the image
+        env:
+          IMAGE: ${{ matrix.image }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: docker build --tag "${IMAGE}:test" --file "${DOCKERFILE}" .
+      -
+        # From the checkout, because a test reads bin/ next to terrat_runner/.
+        name: Run the unit tests in the image
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: >-
+          docker run --rm --network none
+          --volume "${GITHUB_WORKSPACE}:/src:ro" --workdir /src/terrat_runner
+          --env PYTHONDONTWRITEBYTECODE=1
+          --entrypoint python3 "${IMAGE}:test" -m unittest
+      -
+        name: Start the runner of the image
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: >-
+          docker run --rm --network none
+          --entrypoint python3 "${IMAGE}:test" /terrat_runner/main.py --help
   docker:
+    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     steps:
       -
