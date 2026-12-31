@@ -3,12 +3,30 @@
 set -e
 set -u
 
-export PATH=$HOME/.pulumi/bin:$PATH
+. /usr/local/proxy/lib/install.sh
 
-if [ -f $HOME/.pulumi/bin/pulumi ]; then
-    exec pulumi "$@"
-else
-    flock /tmp/pulumi-install bash -c 'curl -fsSL https://get.pulumi.com | sh' 1>&2
-    exec $HOME/.pulumi/bin/pulumi "$@"
+# A hook can install Pulumi here, with the installer of Pulumi.
+if [ -z "${PULUMI_VERSION:-}" ] && [ -f "$HOME/.pulumi/bin/pulumi" ]; then
+    export PATH="$HOME/.pulumi/bin:$PATH"
+    exec "$HOME/.pulumi/bin/pulumi" "$@"
 fi
 
+VERSION="${PULUMI_VERSION:-$(tool_version pulumi)}"
+VERSION="${VERSION#v}"
+DIR=$(tool_dir pulumi "${VERSION}")
+
+install_pulumi() {
+    local base="https://github.com/pulumi/pulumi/releases/download/v${VERSION}"
+    local arch="${TOOL_ARCH/amd64/x64}"
+
+    fetch pulumi "${VERSION}" "${base}/pulumi-v${VERSION}-linux-${arch}.tar.gz" \
+        "${base}/pulumi-${VERSION}-checksums.txt" "$1/pulumi.tar.gz" \
+        && tar -C "$1" -xzf "$1/pulumi.tar.gz" \
+        && rm -f "$1/pulumi.tar.gz"
+}
+
+install_tool "${DIR}" install_pulumi
+
+# The language hosts are next to pulumi, and it finds them on PATH.
+export PATH="${DIR}/pulumi:$PATH"
+exec "${DIR}/pulumi/pulumi" "$@"

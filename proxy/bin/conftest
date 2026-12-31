@@ -3,32 +3,27 @@
 set -e
 set -u
 
-CONFTEST_VERSION="${CONFTEST_VERSION:-0.58.0}"
-ARCH=$(uname -m | sed 's/aarch64/arm64/g')
+. /usr/local/proxy/lib/install.sh
 
-if [[ ! -f /usr/local/bin/conftest ]]; then
-    flock /tmp/conftest-install bash -c "
-        curl \
-          -fsSL \
-          -o \
-          /tmp/conftest.tar.gz \
-          \"https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_${ARCH}.tar.gz\"
-        tar -C /tmp -xzf /tmp/conftest.tar.gz
-        mv /tmp/conftest /usr/local/bin/conftest
-    "
-else
-    INSTALLED_VERSION=$(/usr/local/bin/conftest --version 2>/dev/null | grep -oP 'Conftest: \K[0-9.]+' || echo "")
-    if [[ "$INSTALLED_VERSION" != "$CONFTEST_VERSION" ]]; then
-        flock /tmp/conftest-install bash -c "
-            curl \
-              -fsSL \
-              -o \
-              /tmp/conftest.tar.gz \
-              \"https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_${ARCH}.tar.gz\"
-            tar -C /tmp -xzf /tmp/conftest.tar.gz
-            mv /tmp/conftest /usr/local/bin/conftest
-        "
-    fi
+BUNDLED=/opt/conftest/bin/conftest
+VERSION="${CONFTEST_VERSION:-$(tool_version conftest)}"
+VERSION="${VERSION#v}"
+DIR=$(tool_dir conftest "${VERSION}")
+
+install_conftest() {
+    local base="https://github.com/open-policy-agent/conftest/releases/download/v${VERSION}"
+    local arch="${TOOL_ARCH/amd64/x86_64}"
+
+    fetch conftest "${VERSION}" "${base}/conftest_${VERSION}_Linux_${arch}.tar.gz" \
+        "${base}/checksums.txt" "$1/conftest.tar.gz" \
+        && tar -C "$1" -xzf "$1/conftest.tar.gz" conftest \
+        && rm -f "$1/conftest.tar.gz" \
+        && "$1/conftest" --version
+}
+
+if [ -x "${BUNDLED}" ] && "${BUNDLED}" --version | grep -qxF "Conftest: ${VERSION}"; then
+    exec "${BUNDLED}" "$@"
 fi
 
-exec /usr/local/bin/conftest "$@"
+install_or_use "${BUNDLED}" "${DIR}" conftest install_conftest
+exec "${TOOL_BIN}" "$@"

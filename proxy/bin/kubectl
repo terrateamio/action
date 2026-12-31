@@ -3,11 +3,16 @@
 set -e
 set -u
 
-KUBECTL_VERSION="${KUBECTL_VERSION:-$(curl -sSL https://dl.k8s.io/release/stable.txt)}"
+. /usr/local/proxy/lib/install.sh
 
-if [ -f /usr/bin/kubectl ]; then
-    exec /usr/bin/kubectl "$@"
-else
-    flock /tmp/kubectl-cli-setup.sh-install /kubectl-cli-setup.sh "$KUBECTL_VERSION"
-    exec /usr/bin/kubectl "$@"
-fi
+VERSION="${KUBECTL_VERSION:-$(tool_version kubectl)}"
+DIR=$(tool_dir kubectl "${VERSION}")
+
+install_kubectl() {
+    local url="https://dl.k8s.io/release/${VERSION}/bin/linux/${TOOL_ARCH}/kubectl"
+
+    fetch kubectl "${VERSION}" "${url}" "${url}.sha256" "$1/kubectl" && chmod +x "$1/kubectl"
+}
+
+install_tool "${DIR}" install_kubectl
+exec "${DIR}/kubectl" "$@"

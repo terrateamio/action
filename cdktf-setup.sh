@@ -2,17 +2,36 @@
 
 set -e
 
-# Detect architecture and map to Node.js naming convention
-ARCH=$(uname -m | sed 's/x86_64/x64/g' | sed 's/aarch64/arm64/g')
+. /usr/local/proxy/lib/install.sh
 
-curl -fsSL -o /tmp/node-v18.14.0.tar.gz "https://nodejs.org/dist/v18.14.0/node-v18.14.0-linux-${ARCH}.tar.gz"
-tar -C /usr/local/ -xzf /tmp/node-v18.14.0.tar.gz
-ln -s /usr/local/node-v18.14.0-linux-${ARCH} /usr/local/node
-ln -s /usr/local/node/bin/* /usr/local/bin/
-rm -f /tmp/node-v18.14.0.tar.gz
+NODE_VERSION=$(tool_version node)
+NODE_DIR=$(tool_dir node "${NODE_VERSION}")
+CDKTF_LOCK="${TOOL_LIB}/cdktf"
 
-# Retry a few times, incase the network is fickle
-npm install cdktf-cli@latest \
-    || npm install cdktf-cli@latest \
-    || npm install cdktf-cli@latest \
-    || npm install cdktf-cli@latest
+install_node() {
+    local base="https://nodejs.org/dist/v${NODE_VERSION}"
+
+    fetch node "${NODE_VERSION}" "${base}/node-v${NODE_VERSION}-linux-${TOOL_ARCH/amd64/x64}.tar.gz" \
+        "${base}/SHASUMS256.txt" "$1/node.tar.gz" \
+        && tar -C "$1" --strip-components=1 -xzf "$1/node.tar.gz" \
+        && rm -f "$1/node.tar.gz"
+}
+
+install_tool "${NODE_DIR}" install_node
+ln -sfn "${NODE_DIR}" /usr/local/node
+ln -sf /usr/local/node/bin/* /usr/local/bin/
+
+# The CLI goes into the node_modules of the repository, where the code of a stack finds `cdktf` and
+# `constructs`. A repository with npm files of its own keeps them, and gets the same version.
+if [ -z "${CDKTF_VERSION:-}" ] && [ ! -e package.json ] && [ ! -e package-lock.json ] && [ ! -e node_modules ]; then
+    cp "${CDKTF_LOCK}/package.json" "${CDKTF_LOCK}/package-lock.json" .
+    PACKAGE=()
+else
+    PACKAGE=("cdktf-cli@${CDKTF_VERSION:-$(jq -r '.dependencies["cdktf-cli"]' "${CDKTF_LOCK}/package.json")}")
+fi
+
+# Retry a few times, in case the network is fickle.
+npm install "${PACKAGE[@]}" \
+    || npm install "${PACKAGE[@]}" \
+    || npm install "${PACKAGE[@]}" \
+    || npm install "${PACKAGE[@]}"

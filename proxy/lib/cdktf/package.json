@@ -1,0 +1,7 @@
+{
+  "name": "terrateam-cdktf",
+  "private": true,
+  "dependencies": {
+    "cdktf-cli": "0.21.0"
+  }
+}
