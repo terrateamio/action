@@ -6,6 +6,7 @@ import string
 
 import api
 import cmd
+import engine
 import workflow
 
 
@@ -95,7 +96,8 @@ def run(state, config):
         return workflow.make(
             payload={
                 'text': '\n'.join([stderr, stdout]),
-                'visible_on': visible_on
+                'visible_on': visible_on,
+                **engine.failure_payload(state),
             },
             state=state,
             step=state.engine.name + '/apply',

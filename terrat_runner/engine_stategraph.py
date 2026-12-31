@@ -7,6 +7,45 @@ import engine
 import engine_tf
 
 
+# The CLI writes the run result of a run that Stategraph refuses or fails to
+# this file, as JSON.  It sits in the temporary directory of the dirspace.
+RESULT_FILE = 'stategraph-result.json'
+
+
+def _result_file(state):
+    tmpdir = state.env.get('TERRATEAM_TMPDIR')
+    return os.path.join(tmpdir, RESULT_FILE) if tmpdir else None
+
+
+def _run_reporting_result(state, config, cmd_list):
+    path = _result_file(state)
+    env = {}
+    if path:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+        env['STATEGRAPH_RESULT_FILE'] = path
+    return cmd.run_with_output(
+        state,
+        {
+            'cmd': cmd_list,
+            'env': env,
+            'log_output': config.get('log_output', True)
+        })
+
+
+def failure_payload(state):
+    path = _result_file(state)
+    if not path:
+        return None
+    try:
+        with open(path) as f:
+            return {'stategraph_result': json.load(f)}
+    except (OSError, ValueError):
+        return None
+
+
 def _run(state, config, cmd_list):
     (proc, stdout, stderr) = cmd.run_with_output(
         state,
@@ -41,12 +80,7 @@ def plan(state, config):
     # Cost and security analysis are opt-in: a step config that sets
     # extra_args replaces this default.
     plan_cmd += config.get('extra_args', ['--skip-costs', '--skip-security'])
-    (proc, stdout, stderr) = cmd.run_with_output(
-        state,
-        {
-            'cmd': plan_cmd,
-            'log_output': config.get('log_output', True)
-        })
+    (proc, stdout, stderr) = _run_reporting_result(state, config, plan_cmd)
     # --detailed-exitcode: 0 = no changes, 2 = changes, anything else = error.
     success = proc.returncode in [0, 2]
     has_changes = proc.returncode == 2
@@ -105,10 +139,12 @@ def resource_summary(state, config):
 
 def apply(state, config):
     logging.info('APPLY : %s : engine=stategraph', state.path)
-    return _run(state,
-                config,
-                ['stategraph', 'tf', 'apply', '${TERRATEAM_PLAN_FILE}']
-                + config.get('extra_args', []))
+    (proc, stdout, stderr) = _run_reporting_result(
+        state,
+        config,
+        ['stategraph', 'tf', 'apply', '${TERRATEAM_PLAN_FILE}']
+        + config.get('extra_args', []))
+    return (proc.returncode == 0, stdout, stderr)
 
 
 def unsafe_apply(state, config):
@@ -130,4 +166,5 @@ def make(**engine_config):
         diff_json=diff_json,
         resource_summary=resource_summary,
         unsafe_apply=unsafe_apply,
-        outputs=outputs)
+        outputs=outputs,
+        failure_payload=failure_payload)
